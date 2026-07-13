@@ -38,7 +38,7 @@
 # - be careful about the exit code logic currently in place
 # TODO respect .gitignore?
 # TODO do a final check if everything we specified got uploaded?
-
+# TODO upload in the background?
 
 echo "current directory is $PWD"
 TEMP_DIR=$(mktemp -d)
@@ -101,7 +101,7 @@ for item in "${items[@]}"; do
         # remote
 
         # - fetch everything from remote and put it into our working directory
-        rsync -r "$remote_host_and_basepath/$dir_offset/$item" "$TEMP_DIR/$item" # scp did not fetch the correct folder structure
+        rsync -r "$remote_host_and_basepath/$dir_offset/$item" "$TEMP_DIR/$item" & # scp did not fetch the correct folder structure
 
         # - add everything to the files queue so it can be processed
         while IFS= read -r -d '' f; do
@@ -118,9 +118,10 @@ for item in "${items[@]}"; do
         files+=("$dir_offset/$item")
 
         get_temp_file_name $item
-        rsync -r "$remote_host_and_basepath/$dir_offset/$item" "$temp_file" # scp did not fetch the correct folder structure
+        rsync -r "$remote_host_and_basepath/$dir_offset/$item" "$temp_file" & # scp did not fetch the correct folder structure
     fi
 done
+wait
 
 echo
 echo 'to be synced:'
