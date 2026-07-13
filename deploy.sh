@@ -40,8 +40,20 @@
 # TODO do a final check if everything we specified got uploaded?
 
 
+echo "current directory is $PWD"
 TEMP_DIR=$(mktemp -d)
 echo "working directory is $TEMP_DIR"
+
+# adjust working directory to the actual project root
+currentDirectory=$PWD
+# TODO recover if no "config" file can be found in the whole path
+while [ ! -f "$currentDirectory/remote_wo_ssh.sh" ]; do
+    currentDirectory=${currentDirectory%/*}
+done
+dir_offset=${PWD#"$currentDirectory"} # w/o "/" because if $PWD == $currentDirectory, then there is no trailing "/" and thus, the $dir_offset would be $PWD which is incorrect
+dir_offset=${dir_offset#/}
+[ -z "$dir_offset" ] && dir_offset='.'
+cd $currentDirectory
 
 remote_host_and_basepath=$(./remote_wo_ssh.sh "$@")
 echo "remote host:basepath is $remote_host_and_basepath"
@@ -73,23 +85,23 @@ done
 for item in "${items[@]}"; do
     # create local directory, we will need it anyways
     if [[ $item == */* ]]; then
-        temp_path=${item%/*}
-        mkdir -p "$TEMP_DIR/$temp_path"
+        temp_path=$dir_offset/${item%/*}
     else
-        temp_path="."
+        temp_path="$dir_offset/."
     fi
+    mkdir -p "$TEMP_DIR/$temp_path"
 
     # process directories
     if [[ $item == */ ]]; then
         # locally
         while IFS= read -r -d '' f; do
             files+=("$f")
-        done < <(find "$item" -type f -print0)
+        done < <(find "$dir_offset/$item" -type f -print0)
 
         # remote
 
         # - fetch everything from remote and put it into our working directory
-        rsync -r "$remote_host_and_basepath/$item" "$TEMP_DIR/$item" # scp did not fetch the correct folder structure
+        rsync -r "$remote_host_and_basepath/$dir_offset/$item" "$TEMP_DIR/$item" # scp did not fetch the correct folder structure
 
         # - add everything to the files queue so it can be processed
         while IFS= read -r -d '' f; do
@@ -103,10 +115,10 @@ for item in "${items[@]}"; do
         readarray -t files < <(printf '%s\n' "${files[@]}" | sort -u)
     # process files
     else
-        files+=("$item")
+        files+=("$dir_offset/$item")
 
         get_temp_file_name $item
-        rsync -r "$remote_host_and_basepath/$item" "$temp_file" # scp did not fetch the correct folder structure
+        rsync -r "$remote_host_and_basepath/$dir_offset/$item" "$temp_file" # scp did not fetch the correct folder structure
     fi
 done
 
