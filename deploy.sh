@@ -35,7 +35,6 @@
 # TODO allow for nvim wrapper
 # - be careful about the exit code logic currently in place
 # TODO do a final check if everything we specified got uploaded?
-# TODO upload in the background?
 # TODO just upload new files? without bringing up the editor?
 
 echo "current directory is $PWD"
@@ -65,6 +64,45 @@ function get_temp_file_name() {
     name="${file_name%.*}"
     extension="${file_name##*.}"
     temp_file="${TEMP_DIR}/${temp_path}/${name}_remote.${extension}"
+    temp_file_checksum="${TEMP_DIR}/${temp_path}/${name}_remote.sha1"
+}
+
+function upload() {
+    temp_path=$1
+    echo "-----upload-----"
+    get_temp_file_name $2
+    # - only if the file exists locally (ie. if a new file has been selected to be uploaded, as in nvim -d created the file)
+    # - only if the checksum is different from the original
+    [ -s $temp_file ] && echo $(cat $temp_file_checksum) $temp_file | sha1sum -c --status --ignore-missing
+    if [ $? -ne 0 ] && [ -s $temp_file ]; then
+        echo "  reuploading..."
+
+        # create remote directories if they do not exist
+        ssh $HOST mkdir -p $remote_dir/$temp_path
+
+        # only upload if checksum of file before merge matches
+        # - upload into temporary file to minimize race condition time window
+        scp "$temp_file" "$remote_host_and_basepath$file.tmp"
+
+        # - check checksum and rename
+        #echo "ssh $HOST echo '$checksum $remote_dir/$file' | sha1sum -c --ignore-missing --status && mv $remote_dir/$file.tmp $remote_dir/$file"
+
+        # ignore checksum if the file has not been on the remote
+        if [ -f "$temp_file_checksum" ]; then
+            checksum=$(cat $temp_file_checksum)
+            ssh $HOST "echo '$checksum $remote_dir/$file' | sha1sum -c --ignore-missing --status && mv $remote_dir/$file.tmp $remote_dir/$file" || { echo "checksum did not match or something!" >&2; exit 1; }
+        else
+            ssh "$HOST" mv "$remote_dir/$file.tmp" "$remote_dir/$file" || { echo "checksum did not match or something!" >&2; exit 1; }
+        fi
+    elif [ ! -s $temp_file ]; then
+        # TODO actually, this happens always if something is not deployed
+        # - is it an issue? we might need to catch the error of the remote rm? or let it fail silently?
+        echo "  TODO ssh $HOST 'rm -r $remote_dir/$file'"
+        #ssh $HOST 'rm -r $remote_dir/$file'
+    else
+        echo "  nothing changed. uploading is not necessary."
+    fi
+    echo "------done------"
 }
 
 # Read from stdin (piped input) line by line and respect space as a delimiter
@@ -138,7 +176,6 @@ for file in "${files[@]}"; do
 
     # - construct local filename of remote file
     get_temp_file_name $file
-    temp_file_checksum="${TEMP_DIR}/${temp_path}/${name}_remote.sha1"
 
     # - fetch
     [ -s $temp_file ] && sha1sum $temp_file | cut -f 1 -d " " > $temp_file_checksum
@@ -152,34 +189,6 @@ for file in "${files[@]}"; do
     fi
 
     # upload again
-    # - only if the file exists locally (ie. if a new file has been selected to be uploaded, as in nvim -d created the file)
-    # - only if the checksum is different from the original
-    [ -s $temp_file ] && echo $(cat $temp_file_checksum) $temp_file | sha1sum -c --status --ignore-missing
-    if [ $? -ne 0 ] && [ -s $temp_file ]; then
-        echo "  reuploading..."
-
-        # create remote directories if they do not exist
-        ssh $HOST mkdir -p $remote_dir/$temp_path
-
-        # only upload if checksum of file before merge matches
-        # - upload into temporary file to minimize race condition time window
-        scp "$temp_file" "$remote_host_and_basepath$file.tmp"
-
-        # - check checksum and rename
-        #echo "ssh $HOST echo '$checksum $remote_dir/$file' | sha1sum -c --ignore-missing --status && mv $remote_dir/$file.tmp $remote_dir/$file"
-
-        # ignore checksum if the file has not been on the remote
-        if [ -f "$temp_file_checksum" ]; then
-            checksum=$(cat $temp_file_checksum)
-            ssh $HOST "echo '$checksum $remote_dir/$file' | sha1sum -c --ignore-missing --status && mv $remote_dir/$file.tmp $remote_dir/$file" || { echo "checksum did not match or something!" >&2; exit 1; }
-        else
-            ssh "$HOST" mv "$remote_dir/$file.tmp" "$remote_dir/$file" || { echo "checksum did not match or something!" >&2; exit 1; }
-        fi
-    elif [ ! -s $temp_file ]; then
-        # TODO actually, this happens always if something is not deployed
-        # - is it an issue? we might need to catch the error of the remote rm? or let it fail silently?
-        ssh $HOST "rm -r $remote_dir/$file"
-    else
-        echo "  nothing changed. uploading is not necessary."
-    fi
+    upload $temp_path $file &
 done
+wait
