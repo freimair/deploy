@@ -49,6 +49,13 @@ echo "remote host:basepath is $remote_host_and_basepath"
 HOST=${remote_host_and_basepath%:*}
 remote_dir=${remote_host_and_basepath##*:}
 
+# Helper function to always get the same local filename for remote files
+function get_temp_file_name() {
+    file_name=${1##*/}
+    name="${file_name%.*}"
+    extension="${file_name##*.}"
+    temp_file="${TEMP_DIR}/${temp_path}/${name}_remote.${extension}"
+}
 
 # Read from stdin (piped input) line by line and respect space as a delimiter
 # use cases
@@ -64,6 +71,14 @@ done
 
 # gathering phase
 for item in "${items[@]}"; do
+    # create local directory, we will need it anyways
+    if [[ $item == */* ]]; then
+        temp_path=${item%/*}
+        mkdir -p "$TEMP_DIR/$temp_path"
+    else
+        temp_path="."
+    fi
+
     # process directories
     if [[ $item == */ ]]; then
         # locally
@@ -72,24 +87,14 @@ for item in "${items[@]}"; do
         done < <(find "$item" -type f -print0)
 
         # remote
-        # TODO deduplicate
-        # - create local directory
-        if [[ $item == */* ]]; then
-            temp_path=${item%/*}
-            mkdir -p "$TEMP_DIR/$temp_path"
-        else
-            temp_path="."
-        fi
 
         # - fetch everything from remote and put it into our working directory
         rsync -r "$remote_host_and_basepath/$item" "$TEMP_DIR/$item" # scp did not fetch the correct folder structure
 
         # - add everything to the files queue so it can be processed
         while IFS= read -r -d '' f; do
-            file_name=$(basename $f)
-            name="${file_name%.*}"
-            extension="${file_name##*.}"
-            temp_file="${TEMP_DIR}/${temp_path}/${name}_remote.${extension}"
+            # rename all files to include the "_remote" marker string
+            get_temp_file_name $f
             mv $f $temp_file
             files+=(${f#"$TEMP_DIR/"})
         done < <(find "$TEMP_DIR" -type f -print0)
@@ -100,18 +105,7 @@ for item in "${items[@]}"; do
     else
         files+=("$item")
 
-        # TODO deduplicate
-        if [[ $item == */* ]]; then
-            temp_path=${item%/*}
-            mkdir -p "$TEMP_DIR/$temp_path"
-        else
-            temp_path="."
-        fi
-
-        file_name=${item##*/}
-        name="${file_name%.*}"
-        extension="${file_name##*.}"
-        temp_file="${TEMP_DIR}/${temp_path}/${name}_remote.${extension}"
+        get_temp_file_name $item
         rsync -r "$remote_host_and_basepath/$item" "$temp_file" # scp did not fetch the correct folder structure
     fi
 done
@@ -132,10 +126,7 @@ for file in "${files[@]}"; do
     temp_path=$(dirname $file)
 
     # - construct local filename of remote file
-    file_name=$(basename $file)
-    name="${file_name%.*}"
-    extension="${file_name##*.}"
-    temp_file="${TEMP_DIR}/${temp_path}/${name}_remote.${extension}"
+    get_temp_file_name $file
     temp_file_checksum="${TEMP_DIR}/${temp_path}/${name}_remote.sha1"
 
     # - fetch
