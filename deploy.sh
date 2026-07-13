@@ -2,24 +2,21 @@
 
 ## usage
 # cli usage
-# - git diff master feature | ./deploy.sh hostname staging
+# - git diff master feature --name-only | ./deploy.sh hostname staging
+# - git diff master feature --name-only | grep -v test | ./deploy.sh hostname staging
 # - echo src/Command src/Model/**/*.php config/config.json | ./deploy.sh hostname staging
+# - git ls-files src/Command src/Model/**/*.php config/config.json | ./deploy.sh hostname staging
 #
 # nvim diff mode
 # - navigate diffs with "]c" and "[c" (prev/next hunk)
 # - "dp" and "do" (diff push/diff obtain) to sync your files
 # - switch panes with Ctrl-w + h/l
-# - save all with ":xa"
-# - do not save all with ":qa"
-# - quit whole merging process immedately with ":cq"
+# - ":xa" ... save and close all panes
+# - ":qa" ... do not save and but close all panes
+# - ":cq" ... quit whole merging process immedately
 
 ## TODOs
 # TODO do not upload/skip merge of single file by ":cq"? as in proceed with the next one?
-# delete remote files? - how do we tell the script to sync a file that is no longer there locally?
-# - normal files are kind of handled. require the operator to obtain the local changes so the file is empty.
-#   iff the file is empty, it will be removed from remote
-# - directories
-#   - removes all the files but leaves the directory structure in place, just as PHPStorm does
 # TODO provide diff overview before actually uploading?
 # - the issue is when piping stuff into the script, we cannot "read" from stdin, as in the script will not halt
 #   one way to make it work is to add stuff as a parameter. then "read" will halt the script
@@ -29,16 +26,17 @@
 #   read sepp
 # - create a diff with "diff", possibly pipe it to vim, so we can accept/decline with :x/:c
 #   - we would need to keep/get the original remote files
-# TODO another way to specify remotes
+# TODO another way to specify remotes (to go along with the "read from stdin not working")
 #   a) ./deploy.sh hostname staging
 #   b) ./deploy.sh --remote="hostname staging"
 #   c) ./deploy.sh --staging
 #   d) ./deploy.sh # menu pops up that read from config
+#   e) ./deploy.sh "hostname staging"   # if there are 2 required, put them insie "
 # TODO allow for nvim wrapper
 # - be careful about the exit code logic currently in place
-# TODO respect .gitignore?
 # TODO do a final check if everything we specified got uploaded?
 # TODO upload in the background?
+# TODO just upload new files? without bringing up the editor?
 
 echo "current directory is $PWD"
 TEMP_DIR=$(mktemp -d)
