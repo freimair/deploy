@@ -167,8 +167,15 @@ for file in "${files[@]}"; do
         scp "$temp_file" "$remote_host_and_basepath$file.tmp"
 
         # - check checksum and rename
-        checksum=$(cat $temp_file_checksum)
-        ssh $HOST "echo '$checksum $remote_dir/$file' | sha1sum -c --ignore-missing --status && mv $remote_dir/$file.tmp $remote_dir/$file" || { echo "checksum did not match or something!" >&2; exit 1; }
+        #echo "ssh $HOST echo '$checksum $remote_dir/$file' | sha1sum -c --ignore-missing --status && mv $remote_dir/$file.tmp $remote_dir/$file"
+
+        # ignore checksum if the file has not been on the remote
+        if [ -f "$temp_file_checksum" ]; then
+            checksum=$(cat $temp_file_checksum)
+            ssh $HOST "echo '$checksum $remote_dir/$file' | sha1sum -c --ignore-missing --status && mv $remote_dir/$file.tmp $remote_dir/$file" || { echo "checksum did not match or something!" >&2; exit 1; }
+        else
+            ssh "$HOST" mv "$remote_dir/$file.tmp" "$remote_dir/$file" || { echo "checksum did not match or something!" >&2; exit 1; }
+        fi
     elif [ ! -s $temp_file ]; then
         # TODO actually, this happens always if something is not deployed
         # - is it an issue? we might need to catch the error of the remote rm? or let it fail silently?
