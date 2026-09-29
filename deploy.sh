@@ -102,11 +102,11 @@ function upload() {
         echo "  reuploading..."
 
         # create remote directories if they do not exist
-        ssh $USER@$HOST mkdir -p $remote_dir/$temp_path
+        ssh $USER@$HOST -p $PORT mkdir -p $remote_dir/$temp_path
 
         # only upload if checksum of file before merge matches
         # - upload into temporary file to minimize race condition time window
-        scp "$temp_file" "$remote_host_and_basepath$file.tmp"
+        scp -P $PORT "$temp_file" "$remote_host_and_basepath$file.tmp"
 
         # - check checksum and rename
         #echo "ssh $HOST echo '$checksum $remote_dir/$file' | sha1sum -c --ignore-missing --status && mv $remote_dir/$file.tmp $remote_dir/$file"
@@ -114,14 +114,14 @@ function upload() {
         # ignore checksum if the file has not been on the remote
         if [ -f "$temp_file_checksum" ]; then
             checksum=$(cat $temp_file_checksum)
-            ssh "$USER@$HOST" "echo '$checksum $remote_dir/$file' | sha1sum -c --ignore-missing --status && mv $remote_dir/$file.tmp $remote_dir/$file" || { echo "checksum did not match or something!" >&2; exit 1; }
+            ssh "$USER@$HOST" -p $PORT "echo '$checksum $remote_dir/$file' | sha1sum -c --ignore-missing --status && mv $remote_dir/$file.tmp $remote_dir/$file" || { echo "checksum did not match or something!" >&2; exit 1; }
         else
-            ssh "$USER@$HOST" mv "$remote_dir/$file.tmp" "$remote_dir/$file" || { echo "checksum did not match or something!" >&2; exit 1; }
+            ssh "$USER@$HOST" -p $PORT mv "$remote_dir/$file.tmp" "$remote_dir/$file" || { echo "checksum did not match or something!" >&2; exit 1; }
         fi
     elif [ ! -s $temp_file ]; then
         # TODO actually, this happens always if something is not deployed
         # - is it an issue? we might need to catch the error of the remote rm? or let it fail silently?
-        echo "  TODO ssh $HOST 'rm -r $remote_dir/$file'"
+        echo "  TODO ssh $HOST -p '$PORT' 'rm -r $remote_dir/$file'"
         #ssh $HOST 'rm -r $remote_dir/$file'
     else
         echo "  nothing changed. uploading is not necessary."
@@ -161,7 +161,7 @@ for item in "${items[@]}"; do
         # remote
 
         # - fetch everything from remote and put it into our working directory
-        rsync -r "$remote_host_and_basepath/$dir_offset/$item" "$TEMP_DIR/$item" & # scp did not fetch the correct folder structure
+        rsync -e "ssh -p $PORT" -r "$remote_host_and_basepath/$dir_offset/$item" "$TEMP_DIR/$item" & # scp did not fetch the correct folder structure
 
         # - add everything to the files queue so it can be processed
         while IFS= read -r -d '' f; do
@@ -178,7 +178,7 @@ for item in "${items[@]}"; do
         files+=("$dir_offset/$item")
 
         get_temp_file_name $item
-        rsync -r "$remote_host_and_basepath/$dir_offset/$item" "$temp_file" & # scp did not fetch the correct folder structure
+        rsync -e "ssh -p $PORT" -r "$remote_host_and_basepath/$dir_offset/$item" "$temp_file" & # scp did not fetch the correct folder structure
     fi
 done
 wait
