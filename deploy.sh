@@ -14,6 +14,26 @@
 # - ":xa" ... save and close all panes
 # - ":qa" ... do not save and but close all panes
 # - ":cq" ... quit whole merging process immedately
+#
+# expected config file name and format
+# - remote_config.sh located in the root project folder, as it marks the root of the project
+# - script is given cli parameters to identify the target
+# - needs to provide the variables HOST, USER, CWD
+# - can provide the variable PORT
+# - contents for example:
+#   #!/bin/sh
+#   case "$1" in
+#       prod*)
+#           HOST=yourproductionhost
+#           USER=yourproductionuser
+#           CWD=yourproductionpath
+#           PORT=yourproductionport_defaults_to_22;;
+#       stag*)
+#           HOST=yourstaginghost
+#           USER=yourstaginguser
+#           CWD=yourstagingpath
+#           PORT=yourstagingport_default_to_22;;
+#   esac;;
 
 ## TODOs
 # TODO do not upload/skip merge of single file by ":cq"? as in proceed with the next one?
@@ -44,7 +64,7 @@ echo "working directory is $TEMP_DIR"
 # adjust working directory to the actual project root
 currentDirectory=$PWD
 # TODO recover if no "config" file can be found in the whole path
-while [ ! -f "$currentDirectory/remote_wo_ssh.sh" ]; do
+while [ ! -f "$currentDirectory/remote_config.sh" ]; do
     currentDirectory=${currentDirectory%/*}
     if [ ! -n "$currentDirectory" ]; then
         echo "no config file found. exiting..."
@@ -56,11 +76,11 @@ dir_offset=${dir_offset#/}
 [ -z "$dir_offset" ] && dir_offset='.'
 cd $currentDirectory
 
-remote_host_and_basepath=$(./remote_wo_ssh.sh "$@")
-echo "remote host:basepath is $remote_host_and_basepath"
+source remote_config.sh "$@"
+remote_dir="${CWD%/}/"
+remote_host_and_basepath="$USER@$HOST:$remote_dir"
+PORT=${PORT:-22}
 
-HOST=${remote_host_and_basepath%:*}
-remote_dir=${remote_host_and_basepath##*:}
 
 # Helper function to always get the same local filename for remote files
 function get_temp_file_name() {
@@ -82,7 +102,7 @@ function upload() {
         echo "  reuploading..."
 
         # create remote directories if they do not exist
-        ssh $HOST mkdir -p $remote_dir/$temp_path
+        ssh $USER@$HOST mkdir -p $remote_dir/$temp_path
 
         # only upload if checksum of file before merge matches
         # - upload into temporary file to minimize race condition time window
@@ -94,9 +114,9 @@ function upload() {
         # ignore checksum if the file has not been on the remote
         if [ -f "$temp_file_checksum" ]; then
             checksum=$(cat $temp_file_checksum)
-            ssh $HOST "echo '$checksum $remote_dir/$file' | sha1sum -c --ignore-missing --status && mv $remote_dir/$file.tmp $remote_dir/$file" || { echo "checksum did not match or something!" >&2; exit 1; }
+            ssh "$USER@$HOST" "echo '$checksum $remote_dir/$file' | sha1sum -c --ignore-missing --status && mv $remote_dir/$file.tmp $remote_dir/$file" || { echo "checksum did not match or something!" >&2; exit 1; }
         else
-            ssh "$HOST" mv "$remote_dir/$file.tmp" "$remote_dir/$file" || { echo "checksum did not match or something!" >&2; exit 1; }
+            ssh "$USER@$HOST" mv "$remote_dir/$file.tmp" "$remote_dir/$file" || { echo "checksum did not match or something!" >&2; exit 1; }
         fi
     elif [ ! -s $temp_file ]; then
         # TODO actually, this happens always if something is not deployed
