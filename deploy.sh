@@ -46,6 +46,10 @@ currentDirectory=$PWD
 # TODO recover if no "config" file can be found in the whole path
 while [ ! -f "$currentDirectory/remote_wo_ssh.sh" ]; do
     currentDirectory=${currentDirectory%/*}
+    if [ ! -n "$currentDirectory" ]; then
+        echo "no config file found. exiting..."
+        exit
+    fi
 done
 dir_offset=${PWD#"$currentDirectory"} # w/o "/" because if $PWD == $currentDirectory, then there is no trailing "/" and thus, the $dir_offset would be $PWD which is incorrect
 dir_offset=${dir_offset#/}
